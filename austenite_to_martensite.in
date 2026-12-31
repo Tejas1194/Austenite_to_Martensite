@@ -1,0 +1,51 @@
+# LAMMPS script for Austenite to Martensite Transformation
+
+# ------------------ Initialization ------------------
+units           metal
+dimension       3
+boundary        p p p
+atom_style      atomic
+
+# ------------------ Lattice & Region Setup ------------------
+variable        a equal 3.58
+lattice         fcc ${a}
+region          box block 0 10 0 10 0 10
+create_box      2 box
+create_atoms    1 box
+
+# Add Carbon atoms to achieve 3.3% concentration
+variable        numFe equal count(all)
+variable        numC equal round(${numFe}*0.033)
+create_atoms    2 random ${numC} 12345 NULL
+
+# ------------------ Minimization ------------------
+pair_style      meam
+pair_coeff      * * steel_library.meam Fe C steel_MEAM.meam Fe C
+min_style       cg
+minimize        1.0e-4 1.0e-6 1000 10000
+
+# ------------------ Thermostat Setup ------------------
+velocity        all create 800.0 12345 mom yes rot yes
+fix             1 all npt temp 800.0 1200.0 1.0 iso 0 0 10.0
+
+# ------------------ Equilibration at 1200K ------------------
+timestep        0.0005
+thermo          100
+dump            1 all atom 10 lost_atom_debug.lammpstrj
+run             10000
+
+# Output crystal structure at 1200K
+write_data      austenite_1200K3.data
+
+# ------------------ Temperature Quench ------------------
+unfix           1
+fix             2 all npt temp 1200.0 300.0 1.0 iso 0 0 10.0
+run             15000
+
+# ------------------ Equilibration at 300K ------------------
+unfix           2
+fix             3 all nvt temp 300.0 300.0 1.0
+run             15000
+
+# Output crystal structure at 300K
+write_data      martensite_300K3.data
